@@ -1,38 +1,45 @@
 # Taskovia API
 
-A secure REST API built with Node.js, Express, and MongoDB where each user can only see and manage their own tasks, and admins can view tasks from all users.
+A secure REST API built with Node.js, Express, and MongoDB where each user can only view and manage their own tasks, while admins can view tasks across all users.
+
+## Requirements
+
+- **Node.js:** `22` or newer
+- **MongoDB:** Local instance or MongoDB Atlas cluster
 
 ## Features
 
-- **User Signup & Login:** Account creation with unique email check and JWT-based authentication (1-day token expiry).
-- **Password Policy & Hashing:** Passwords require at least 8 characters with uppercase, lowercase, and a number, and are hashed with `bcryptjs` (12 salt rounds).
-- **Task Management (CRUD):** Authenticated users can create, view, update, and delete their own tasks. Accessing or modifying another user's task returns `404`.
-- **Admin Access:** `GET /api/admin/tasks` lets admin users view all tasks along with each owner's name and email. Normal users receive `403`.
-- **Rate Limiting:** Protects login (max 5 failed attempts per 15 minutes) and signup (max 10 attempts per 15 minutes).
-- **Input Security:** Rejects MongoDB operator injection (`$`, `.` in keys) and basic XSS payloads (`<...>`, `javascript:`, inline event handlers), plus enforces strict field lengths and a `10kb` JSON body limit.
+- **Authentication & Token Revocation:** Signup, login (1-day `HS256` JWT), `GET /api/auth/me`, `POST /api/auth/logout`, and `POST /api/auth/change-password` using `tokenVersion` so old tokens stop working immediately after logout or password change.
+- **Password Policy & Hashing:** Passwords require at least 8 characters (max 72 bytes) with uppercase, lowercase, and a number, hashed with `bcryptjs` (12 salt rounds).
+- **Per-User Tasks (CRUD + Pagination):** Create, list (with `page`, `limit`, and `status` filter), get by ID, update (`PUT` / `PATCH`), and delete tasks. Accessing or modifying another user's task returns `404`.
+- **Admin Access:** `GET /api/admin/tasks` lets admin users view all tasks (with pagination and `status` filter) along with each owner's name and email. Normal users receive `403`.
+- **Rate Limiting:** Protects login (max 5 failed attempts per 15 minutes), signup (max 10 attempts per 15 minutes), and password change (max 5 attempts per 15 minutes).
+- **Input & Transport Security:** `helmet`, disabled `X-Powered-By`, localhost-only CORS, `10kb` JSON body limit, nesting depth limit (max 10 levels), NoSQL operator (`$`, `.`) rejection, XSS tag/handler rejection, and graceful shutdown (`SIGINT` / `SIGTERM`).
 
 ## Tech Stack
 
-- **Runtime & Framework:** Node.js, Express
+- **Runtime & Framework:** Node.js (22+), Express
 - **Database:** MongoDB, Mongoose
-- **Auth & Security:** JSON Web Tokens (`jsonwebtoken`), `bcryptjs`, `helmet`, `cors`, `express-rate-limit`
+- **Auth & Security:** `jsonwebtoken`, `bcryptjs`, `helmet`, `cors`, `express-rate-limit`
 - **Testing:** Jest, Supertest
 
 ## Getting Started
 
-### 1. Install dependencies
+### 1. Clone and install dependencies
 
 ```bash
-npm install
+git clone https://github.com/VIPK-GUPTA1827/taskovia-api.git
+cd taskovia-api
+npm ci
 ```
 
 ### 2. Configure environment variables
 
 Create a `.env` file in the project root (see `.env.example`) and set these variables:
 
-- `PORT` — Port number for the server (for example, `5000`)
-- `MONGO_URI` — Your MongoDB connection string
-- `JWT_SECRET` — A random secret string (at least 32 characters long)
+- `PORT` — Server port (`1`-`65535`, defaults to `5000` if omitted)
+- `MONGO_URI` — Your MongoDB connection string (`mongodb://...` or `mongodb+srv://...`)
+- `JWT_SECRET` — A random secret string (must be at least 32 characters long)
 
 ### 3. Start the server
 
@@ -46,34 +53,74 @@ npm start
 npm test
 ```
 
+> **WARNING:** Running `npm test` deletes all documents in the `taskovia_test` database before and after running tests. Never point tests at a database with real data. (Tests include a safety guard that aborts if the connected database name does not contain `test`.)
+
 ## API Routes
 
 | Method | Route | Access | Description |
 | ------ | ----- | ------ | ----------- |
-| `GET` | `/health` | Public | Health check (`{ "status": "ok" }`) |
-| `POST` | `/api/auth/signup` | Public | Register a new user (default role: `user`) |
-| `POST` | `/api/auth/login` | Public | Log in and receive a JWT token |
-| `GET` | `/api/auth/me` | Auth | Get the logged-in user's basic details |
+| `GET` | `/health` | Public | Returns `200` when MongoDB is connected, `503` otherwise |
+| `POST` | `/api/auth/signup` | Public | Register a new user (always creates `role: "user"`) |
+| `POST` | `/api/auth/login` | Public | Log in and receive a 1-day `HS256` JWT token |
+| `GET` | `/api/auth/me` | Auth | Get the logged-in user's basic details (no password) |
+| `POST` | `/api/auth/logout` | Auth | Increment `tokenVersion` to invalidate current tokens |
+| `POST` | `/api/auth/change-password` | Auth | Verify current password, update password, and revoke old tokens |
 | `POST` | `/api/tasks` | Auth | Create a new task owned by the logged-in user |
-| `GET` | `/api/tasks` | Auth | List only the logged-in user's tasks |
+| `GET` | `/api/tasks` | Auth | List own tasks (`?page=1&limit=20&status=pending\|done`, max limit `100`) |
+| `GET` | `/api/tasks/:id` | Auth | Get one of the logged-in user's tasks by ID |
 | `PUT` | `/api/tasks/:id` | Auth | Update one of the logged-in user's tasks |
+| `PATCH` | `/api/tasks/:id` | Auth | Partially update one of the logged-in user's tasks |
 | `DELETE` | `/api/tasks/:id` | Auth | Delete one of the logged-in user's tasks |
-| `GET` | `/api/admin/tasks` | Admin | List all users' tasks with owner name and email |
+| `GET` | `/api/admin/tasks` | Admin | List all users' tasks with owner name & email (`?page=&limit=&status=`) |
 
-## Security Notes
+## Example Requests (`curl`)
 
-- Security headers are enabled via `helmet`, and `X-Powered-By` is disabled.
-- CORS allows only `localhost` / `127.0.0.1` origins (plus non-browser tools without an `Origin` header).
-- Request bodies are limited to `10kb`.
-- Server startup fails fast if `JWT_SECRET` is missing or shorter than 32 characters.
-- Error responses hide internal server details.
-- Passwords are never returned in API responses.
-- **Note:** This is a demo/learning project and does not handle real payments or production billing.
+### Signup
+
+```bash
+curl -X POST http://localhost:5000/api/auth/signup \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Vipin","email":"vipin@example.com","password":"Password123"}'
+```
+
+### Login
+
+```bash
+curl -X POST http://localhost:5000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"vipin@example.com","password":"Password123"}'
+```
+
+### Create a Task
+
+```bash
+curl -X POST http://localhost:5000/api/tasks \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{"title":"Finish API docs","description":"Update README","status":"pending"}'
+```
+
+## Admin Access
+
+- Public signup (`POST /api/auth/signup`) always creates users with `role: "user"` and ignores any `role` sent in the request body.
+- To create an admin, update the user's `role` field to `"admin"` directly in MongoDB.
+- On `GET /api/admin/tasks`, admins can see all tasks along with each task owner's `name` and `email`.
+
+## Limitations & Security Notes
+
+- **No email verification:** Signup does not send verification emails or verify inbox ownership.
+- **In-memory IP rate limiting:** Rate limits are stored in memory per server instance and keyed by IP address, so counters reset when the server restarts.
+- **Localhost CORS:** Browser CORS is restricted to `localhost` and `127.0.0.1` origins.
+- **Demo project:** This is a learning/demo API and does not handle real payments or production billing.
 
 ## Tests
 
-The project includes **15 automated tests** in `tests/api.test.js` using Jest and Supertest. They run against a separate `taskovia_test` database and clean up all test data after running.
+The project includes **26 automated tests** in `tests/api.test.js` using Jest and Supertest, with an isolated test-only JWT secret and automatic cleanup of the `taskovia_test` database.
 
 ```bash
 npm test
 ```
+
+## Author
+
+Vipin Gupta — [Portfolio](https://vipingupta-portfolio.netlify.app/)

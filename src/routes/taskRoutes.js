@@ -2,9 +2,16 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Task = require("../models/Task");
 const authMiddleware = require("../middleware/authMiddleware");
+const { parseTaskQuery, VALID_STATUSES } = require("../utils/taskQuery");
 
 const router = express.Router();
-const VALID_STATUSES = ["pending", "done"];
+
+const validateTaskId = (req, res, next) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(400).json({ message: "Invalid task ID" });
+  }
+  return next();
+};
 
 router.use(authMiddleware);
 
@@ -56,22 +63,54 @@ router.post("/", async (req, res) => {
 
 router.get("/", async (req, res) => {
   try {
-    const tasks = await Task.find({ owner: req.user._id }).sort({
-      createdAt: -1,
+    const parsed = parseTaskQuery(req.query);
+    if (parsed.error) {
+      return res.status(400).json({ message: parsed.error });
+    }
+
+    const { page, limit, filter } = parsed;
+    const queryFilter = { ...filter, owner: req.user._id };
+
+    const [tasks, total] = await Promise.all([
+      Task.find(queryFilter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit),
+      Task.countDocuments(queryFilter),
+    ]);
+
+    return res.status(200).json({
+      tasks,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
     });
-    return res.status(200).json({ tasks });
   } catch (error) {
     console.error("Get tasks error:", error.message);
     return res.status(500).json({ message: "Internal server error" });
   }
 });
 
-router.put("/:id", async (req, res) => {
+router.get("/:id", validateTaskId, async (req, res) => {
   try {
-    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    const task = await Task.findOne({
+      _id: req.params.id,
+      owner: req.user._id,
+    });
+
+    if (!task) {
       return res.status(404).json({ message: "Task not found" });
     }
 
+    return res.status(200).json({ task });
+  } catch (error) {
+    console.error("Get task by ID error:", error.message);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+const updateTaskHandler = async (req, res) => {
+  try {
     const { title, description, status } = req.body || {};
     const updates = {};
 
@@ -110,6 +149,12 @@ router.put("/:id", async (req, res) => {
       updates.status = status;
     }
 
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        message: "No valid fields provided to update",
+      });
+    }
+
     const task = await Task.findOneAndUpdate(
       { _id: req.params.id, owner: req.user._id },
       updates,
@@ -125,13 +170,13 @@ router.put("/:id", async (req, res) => {
     console.error("Update task error:", error.message);
     return res.status(500).json({ message: "Internal server error" });
   }
-});
+};
 
-router.delete("/:id", async (req, res) => {
+router.put("/:id", validateTaskId, updateTaskHandler);
+router.patch("/:id", validateTaskId, updateTaskHandler);
+
+router.delete("/:id", validateTaskId, async (req, res) => {
   try {
-    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-      return res.status(404).json({ message: "Task not found" });
-    }
 
     const task = await Task.findOneAndDelete({
       _id: req.params.id,

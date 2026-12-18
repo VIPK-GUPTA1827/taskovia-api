@@ -1,7 +1,14 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const helmet = require("helmet");
 const cors = require("cors");
+const requestLogger = require("./middleware/requestLogger");
 const inputSecurity = require("./middleware/inputSecurity");
+const {
+  loginLimiter,
+  signupLimiter,
+  changePasswordLimiter,
+} = require("./middleware/rateLimiters");
 const authRoutes = require("./routes/authRoutes");
 const taskRoutes = require("./routes/taskRoutes");
 const adminRoutes = require("./routes/adminRoutes");
@@ -9,6 +16,7 @@ const adminRoutes = require("./routes/adminRoutes");
 const app = express();
 
 app.disable("x-powered-by");
+app.use(requestLogger);
 app.use(helmet());
 app.use(
   cors({
@@ -24,10 +32,19 @@ app.use(
   })
 );
 app.use(express.json({ limit: "10kb" }));
+app.post("/api/auth/login", loginLimiter);
+app.post("/api/auth/signup", signupLimiter);
+app.post("/api/auth/change-password", changePasswordLimiter);
 app.use(inputSecurity);
 
 app.get("/health", (req, res) => {
-  res.status(200).json({ status: "ok" });
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({
+      status: "error",
+      message: "Database is not connected",
+    });
+  }
+  return res.status(200).json({ status: "ok", database: "connected" });
 });
 
 app.use("/api/auth", authRoutes);
@@ -48,6 +65,7 @@ app.use((err, req, res, next) => {
   if (err && err.message === "CORS_NOT_ALLOWED") {
     return res.status(403).json({ message: "Not allowed by CORS" });
   }
+  console.error("Unhandled error:", err.message);
   return res.status(500).json({ message: "Internal server error" });
 });
 

@@ -21,4 +21,15 @@ const signupLimiter = rateLimit({
   },
 });
 
-module.exports = { loginLimiter, signupLimiter };
+const changePasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message:
+      "Too many password change attempts. Please try again after 15 minutes.",
+  },
+});
+
+module.exports = { loginLimiter, signupLimiter, changePasswordLimiter };

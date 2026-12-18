@@ -7,6 +7,23 @@
     "start": "node src/server.js",
     "test": "jest --runInBand"
   },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/VIPK-GUPTA1827/taskovia-api.git"
+  },
+  "keywords": [
+    "nodejs",
+    "express",
+    "mongodb",
+    "rest-api",
+    "jwt",
+    "backend",
+    "security"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
