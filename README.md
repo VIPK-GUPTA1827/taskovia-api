@@ -55,11 +55,13 @@ npm test
 
 > **WARNING:** Running `npm test` deletes all documents in the `taskovia_test` database before and after running tests. Never point tests at a database with real data. (Tests include a safety guard that aborts if the connected database name does not contain `test`.)
 
-## API Routes
+## API Routes (15 routes)
 
 | Method | Route | Access | Description |
 | ------ | ----- | ------ | ----------- |
 | `GET` | `/health` | Public | Returns `200` when MongoDB is connected, `503` otherwise |
+| `GET` | `/health/live` | Public | Liveness check — returns `200` while the server is running (does not check DB) |
+| `GET` | `/health/ready` | Public | Readiness check — returns `200` when MongoDB is connected, `503` otherwise |
 | `POST` | `/api/auth/signup` | Public | Register a new user (always creates `role: "user"`) |
 | `POST` | `/api/auth/login` | Public | Log in and receive a 1-day `HS256` JWT token |
 | `GET` | `/api/auth/me` | Auth | Get the logged-in user's basic details (no password) |
@@ -72,6 +74,8 @@ npm test
 | `PATCH` | `/api/tasks/:id` | Auth | Partially update one of the logged-in user's tasks |
 | `DELETE` | `/api/tasks/:id` | Auth | Delete one of the logged-in user's tasks |
 | `GET` | `/api/admin/tasks` | Admin | List all users' tasks with owner name & email (`?page=&limit=&status=`) |
+
+**Health checks:** Use `/health/live` to check whether the server process is running, and `/health/ready` to check whether the database is connected.
 
 ## Example Requests (`curl`)
 

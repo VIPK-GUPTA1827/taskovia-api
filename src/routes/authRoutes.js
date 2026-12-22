@@ -173,11 +173,9 @@ router.post("/logout", authMiddleware, async (req, res) => {
 
 router.post("/change-password", authMiddleware, async (req, res) => {
   try {
-    const { currentPassword, oldPassword, newPassword } = req.body || {};
-    const existingPass =
-      typeof currentPassword === "string" ? currentPassword : oldPassword;
+    const { currentPassword, newPassword } = req.body || {};
 
-    if (typeof existingPass !== "string" || typeof newPassword !== "string") {
+    if (typeof currentPassword !== "string" || typeof newPassword !== "string") {
       return res.status(400).json({
         message: "Current password and new password are required",
       });
@@ -196,9 +194,9 @@ router.post("/change-password", authMiddleware, async (req, res) => {
     }
 
     const isTooLong =
-      Buffer.byteLength(existingPass, "utf8") > MAX_PASSWORD_BYTES;
+      Buffer.byteLength(currentPassword, "utf8") > MAX_PASSWORD_BYTES;
     const isMatch =
-      !isTooLong && (await bcrypt.compare(existingPass, user.password));
+      !isTooLong && (await bcrypt.compare(currentPassword, user.password));
 
     if (!isMatch) {
       return res.status(401).json({

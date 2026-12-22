@@ -5,23 +5,31 @@ const parseTaskQuery = (query) => {
 
   let page = 1;
   if (rawPage !== undefined) {
-    if (typeof rawPage !== "string" || !/^\d+$/.test(rawPage) || Number(rawPage) < 1) {
-      return { error: "Page must be a positive integer" };
+    const parsedPage = Number(rawPage);
+    if (
+      typeof rawPage !== "string" ||
+      !/^\d+$/.test(rawPage) ||
+      !Number.isSafeInteger(parsedPage) ||
+      parsedPage < 1
+    ) {
+      return { error: "Page must be a positive safe integer" };
     }
-    page = Number(rawPage);
+    page = parsedPage;
   }
 
   let limit = 20;
   if (rawLimit !== undefined) {
+    const parsedLimit = Number(rawLimit);
     if (
       typeof rawLimit !== "string" ||
       !/^\d+$/.test(rawLimit) ||
-      Number(rawLimit) < 1 ||
-      Number(rawLimit) > 100
+      !Number.isSafeInteger(parsedLimit) ||
+      parsedLimit < 1 ||
+      parsedLimit > 100
     ) {
       return { error: "Limit must be an integer between 1 and 100" };
     }
-    limit = Number(rawLimit);
+    limit = parsedLimit;
   }
 
   const filter = {};

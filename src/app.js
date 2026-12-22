@@ -31,10 +31,10 @@ app.use(
     },
   })
 );
-app.use(express.json({ limit: "10kb" }));
 app.post("/api/auth/login", loginLimiter);
 app.post("/api/auth/signup", signupLimiter);
 app.post("/api/auth/change-password", changePasswordLimiter);
+app.use(express.json({ limit: "10kb" }));
 app.use(inputSecurity);
 
 app.get("/health", (req, res) => {
@@ -45,6 +45,20 @@ app.get("/health", (req, res) => {
     });
   }
   return res.status(200).json({ status: "ok", database: "connected" });
+});
+
+app.get("/health/live", (req, res) => {
+  return res.status(200).json({ status: "ok" });
+});
+
+app.get("/health/ready", (req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({
+      status: "error",
+      message: "Database is not connected",
+    });
+  }
+  return res.status(200).json({ status: "ok" });
 });
 
 app.use("/api/auth", authRoutes);
